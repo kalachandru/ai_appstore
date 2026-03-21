@@ -27,7 +27,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react';
-import SearchBar from '@/components/search/SearchBar';
+import HeroSearchBar from '@/components/search/HeroSearchBar';
 import ToolGrid from '@/components/tools/ToolGrid';
 import { getCategories, getTools, getTrending, getEditorPicks } from '@/lib/api';
 import type { Category, Tool } from '@/lib/types';
@@ -129,64 +129,47 @@ export default async function HomePage() {
   return (
     <div>
       {/* Hero Section */}
-      <section className="hero-gradient text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28">
-          <div className="text-center max-w-4xl mx-auto">
-            {/* Badge */}
-            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-full px-4 py-1.5 text-sm font-medium text-blue-100 mb-6">
-              <Zap className="w-4 h-4 text-yellow-300" />
-              AI-Powered Tool Recommendations
-            </div>
+      <section className="hero-gradient relative overflow-hidden">
+        {/* Subtle blue glow */}
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[500px] bg-blue-500/10 rounded-full blur-3xl" />
+        </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-tight mb-6">
-              Find the Right{' '}
-              <span className="gradient-text-light">AI Tool</span>{' '}
-              for Any Task
-            </h1>
+        <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-28 sm:py-36 text-center">
+          {/* Badge */}
+          <div className="inline-flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-4 py-1.5 text-sm font-medium text-blue-300 mb-8">
+            <Sparkles className="w-3.5 h-3.5" />
+            AI-powered tool discovery
+          </div>
 
-            <p className="text-lg sm:text-xl text-blue-100 leading-relaxed mb-10 max-w-2xl mx-auto">
-              Describe your workflow, get personalized AI tool recommendations, and make
-              confident decisions with side-by-side comparisons.
-            </p>
+          {/* Headline */}
+          <h1 className="text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.08] mb-6">
+            Find the right AI tool
+            <br />
+            <span className="hero-gradient-text">for any task</span>
+          </h1>
 
-            {/* Search Bar */}
-            <div className="max-w-2xl mx-auto">
-              <SearchBar
-                size="large"
-                placeholder="e.g. 'Build a mobile app', 'Create marketing content', 'Analyze survey data'"
-                mode="both"
-              />
-            </div>
+          {/* Subtitle */}
+          <p className="text-lg sm:text-xl text-gray-400 leading-relaxed mb-10 max-w-2xl mx-auto">
+            Describe what you want to accomplish. Get a step-by-step workflow with the best AI tools
+            for each stage.
+          </p>
 
-            {/* Trending searches */}
-            {trending.length > 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-2 mt-6">
-                <span className="text-sm text-blue-300">Trending:</span>
-                {trending.slice(0, 5).map((query) => (
-                  <Link
-                    key={query}
-                    href={`/search?q=${encodeURIComponent(query)}`}
-                    className="text-sm bg-white/10 hover:bg-white/20 text-blue-100 px-3 py-1 rounded-full transition-colors border border-white/10"
-                  >
-                    {query}
-                  </Link>
-                ))}
+          {/* Hero search bar */}
+          <HeroSearchBar suggestions={trending.length > 0 ? trending : undefined} />
+
+          {/* Stats */}
+          <div className="flex flex-wrap justify-center gap-10 mt-16 pt-12 border-t border-white/8">
+            {[
+              { value: '500+', label: 'AI Tools' },
+              { value: '50+', label: 'Categories' },
+              { value: '10K+', label: 'Reviews' },
+            ].map((stat) => (
+              <div key={stat.label} className="text-center">
+                <div className="text-3xl font-bold text-white">{stat.value}</div>
+                <div className="text-sm text-gray-500 mt-1">{stat.label}</div>
               </div>
-            )}
-
-            {/* Stats */}
-            <div className="flex flex-wrap justify-center gap-8 mt-12 pt-10 border-t border-white/10">
-              {[
-                { value: '500+', label: 'AI Tools' },
-                { value: '50+', label: 'Categories' },
-                { value: '10K+', label: 'Reviews' },
-              ].map((stat) => (
-                <div key={stat.label} className="text-center">
-                  <div className="text-3xl font-bold text-white">{stat.value}</div>
-                  <div className="text-sm text-blue-300 mt-1">{stat.label}</div>
-                </div>
-              ))}
-            </div>
+            ))}
           </div>
         </div>
       </section>

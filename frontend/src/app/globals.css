@@ -90,7 +90,15 @@ body {
 
 /* Hero gradient background */
 .hero-gradient {
-  background: linear-gradient(135deg, #0f1f3d 0%, #1E3A5F 40%, #1a4a7a 70%, #0062df 100%);
+  background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(56, 100, 255, 0.18) 0%, transparent 70%),
+              linear-gradient(180deg, #060d1f 0%, #0a1628 60%, #08122a 100%);
+}
+
+.hero-gradient-text {
+  background: linear-gradient(90deg, #60a5fa 0%, #38bdf8 50%, #67e8f9 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 
 /* Section gradient */
