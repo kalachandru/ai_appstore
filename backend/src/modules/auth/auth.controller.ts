@@ -46,6 +46,22 @@ export class AuthController {
     return this.authService.refreshToken(body.refresh_token);
   }
 
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(@Body() body: { email: string }): Promise<{ message: string }> {
+    await this.authService.requestPasswordReset(body.email);
+    return { message: 'If that email exists, a reset link has been sent.' };
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(@Body() body: { token: string; new_password: string }): Promise<{ message: string }> {
+    await this.authService.resetPassword(body.token, body.new_password);
+    return { message: 'Password has been reset successfully.' };
+  }
+
   @UseGuards(JwtAuthGuard)
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)

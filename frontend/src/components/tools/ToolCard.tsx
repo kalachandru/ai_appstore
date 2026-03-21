@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Heart, ExternalLink, CheckCircle, Star } from 'lucide-react';
+import { Heart, ExternalLink, CheckCircle, Star, Flame } from 'lucide-react';
 import clsx from 'clsx';
 import type { Tool } from '@/lib/types';
 import Badge from '@/components/ui/Badge';
@@ -68,9 +68,23 @@ export default function ToolCard({ tool, isBookmarked = false, onBookmarkToggle 
   const topFeatures = (tool.features || []).slice(0, 3);
   const initials = tool.name.charAt(0).toUpperCase();
 
+  const isTrending = (tool.total_reviews ?? 0) >= 5 && (tool.avg_rating ?? 0) >= 4.0;
+
   return (
     <Link href={`/tools/${tool.slug}`} className="block group">
-      <div className="tool-card card p-5 h-full flex flex-col cursor-pointer">
+      <div className="tool-card card p-5 h-full flex flex-col cursor-pointer relative overflow-hidden">
+        {/* Editor's Pick ribbon */}
+        {tool.is_editor_pick && (
+          <div className="absolute top-3 left-0 bg-amber-400 text-amber-900 text-[10px] font-bold px-2.5 py-0.5 rounded-r-full flex items-center gap-1 z-10 shadow-sm">
+            ★ Editor&apos;s Pick
+          </div>
+        )}
+        {/* Trending badge */}
+        {!tool.is_editor_pick && isTrending && (
+          <div className="absolute top-3 left-0 bg-orange-500 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-r-full flex items-center gap-1 z-10 shadow-sm">
+            <Flame className="w-2.5 h-2.5" /> Trending
+          </div>
+        )}
         {/* Header */}
         <div className="flex items-start gap-3 mb-3">
           {/* Logo */}

@@ -51,4 +51,18 @@ export class UserController {
   ): Promise<void> {
     return this.userService.removeBookmark(user.id, toolId);
   }
+
+  @Patch('me/bookmarks/:toolId')
+  updateBookmarkNotes(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('toolId') toolId: string,
+    @Body() body: { notes: string },
+  ): Promise<void> {
+    return this.userService.updateBookmarkNotes(user.id, toolId, body.notes ?? '');
+  }
+
+  @Get('me/reviews')
+  getReviews(@CurrentUser() user: AuthenticatedUser) {
+    return this.userService.getReviews(user.id);
+  }
 }

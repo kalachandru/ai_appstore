@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import type { Tool, Review } from '@/lib/types';
 import StarRating from '@/components/ui/StarRating';
 import ToolGrid from '@/components/tools/ToolGrid';
-import { submitReview } from '@/lib/api';
+import { submitReview, markReviewHelpful } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 type TabId = 'overview' | 'features' | 'pricing' | 'reviews' | 'alternatives';
@@ -396,12 +396,28 @@ export default function ToolTabs({
                     <h4 className="text-sm font-semibold text-gray-900 mt-2">{review.title}</h4>
                   )}
                   <p className="text-sm text-gray-600 mt-1 leading-relaxed">{review.body}</p>
-                  {review.helpful_count > 0 && (
-                    <div className="flex items-center gap-1 mt-2 text-xs text-gray-400">
-                      <ThumbsUp className="w-3.5 h-3.5" />
-                      {review.helpful_count} found this helpful
-                    </div>
-                  )}
+                  <button
+                    onClick={async () => {
+                      try {
+                        const res = await markReviewHelpful(tool.slug, review.id);
+                        setReviews((prev) =>
+                          prev.map((r) =>
+                            r.id === review.id ? { ...r, helpful_count: res.helpful_count } : r
+                          )
+                        );
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="flex items-center gap-1.5 mt-2 text-xs text-gray-400 hover:text-primary-700 transition-colors group"
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5 group-hover:fill-primary-100" />
+                    {review.helpful_count > 0 ? (
+                      <span>{review.helpful_count} found this helpful</span>
+                    ) : (
+                      <span>Helpful?</span>
+                    )}
+                  </button>
                 </div>
               ))}
             </div>

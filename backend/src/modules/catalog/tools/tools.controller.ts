@@ -60,6 +60,15 @@ export class ToolsController {
   }
 
   @Public()
+  @Post(':slug/reviews/:reviewId/helpful')
+  @HttpCode(HttpStatus.OK)
+  markReviewHelpful(
+    @Param('reviewId') reviewId: string,
+  ): Promise<{ helpful_count: number }> {
+    return this.toolsService.markReviewHelpful(reviewId);
+  }
+
+  @Public()
   @Get(':slug/alternatives')
   getAlternatives(@Param('slug') slug: string): Promise<AiTool[]> {
     return this.toolsService.findAlternatives(slug);

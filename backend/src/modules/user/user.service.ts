@@ -122,4 +122,34 @@ export class UserService {
       [userId, toolId],
     );
   }
+
+  async getReviews(userId: string) {
+    const result = await this.db.query<{
+      id: string;
+      rating: number;
+      title: string | null;
+      body: string | null;
+      created_at: Date;
+      helpful_count: number;
+      tool_name: string;
+      tool_slug: string;
+      tool_logo_url: string | null;
+    }>(
+      `SELECT r.id, r.rating, r.title, r.body, r.created_at, r.helpful_count,
+              t.name AS tool_name, t.slug AS tool_slug, t.logo_url AS tool_logo_url
+       FROM reviews r
+       JOIN ai_tools t ON r.tool_id = t.id
+       WHERE r.user_id = $1
+       ORDER BY r.created_at DESC`,
+      [userId],
+    );
+    return result.rows;
+  }
+
+  async updateBookmarkNotes(userId: string, toolId: string, notes: string): Promise<void> {
+    await this.db.query(
+      `UPDATE bookmarks SET notes = $1 WHERE user_id = $2 AND tool_id = $3`,
+      [notes, userId, toolId],
+    );
+  }
 }

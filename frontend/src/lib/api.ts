@@ -11,6 +11,8 @@ import type {
   Bookmark,
   ActivityEvent,
   User,
+  UserReview,
+  TrendingQuery,
 } from './types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
@@ -106,8 +108,8 @@ export async function autocomplete(q: string): Promise<AutocompleteResult> {
   return apiFetch<AutocompleteResult>(`/search/autocomplete?q=${encodeURIComponent(q)}`);
 }
 
-export async function getTrending(): Promise<{ queries: string[] }> {
-  return apiFetch<{ queries: string[] }>('/search/trending');
+export async function getTrending(): Promise<TrendingQuery[]> {
+  return apiFetch<TrendingQuery[]>('/search/trending');
 }
 
 // Tools
@@ -197,22 +199,26 @@ export async function getMe(): Promise<User> {
 
 // Bookmarks
 export async function getBookmarks(): Promise<{ bookmarks: Bookmark[] }> {
-  return apiFetch<{ bookmarks: Bookmark[] }>('/me/bookmarks');
+  const data = await apiFetch<Bookmark[]>('/users/me/bookmarks');
+  return { bookmarks: Array.isArray(data) ? data : [] };
 }
 
-export async function addBookmark(
-  toolId: string,
-  notes?: string
-): Promise<Bookmark> {
-  return apiFetch<Bookmark>('/me/bookmarks', {
+export async function addBookmark(toolId: string): Promise<Bookmark> {
+  return apiFetch<Bookmark>(`/users/me/bookmarks/${toolId}`, {
     method: 'POST',
-    body: JSON.stringify({ tool_id: toolId, notes }),
   });
 }
 
 export async function removeBookmark(toolId: string): Promise<void> {
-  return apiFetch<void>(`/me/bookmarks/${toolId}`, {
+  return apiFetch<void>(`/users/me/bookmarks/${toolId}`, {
     method: 'DELETE',
+  });
+}
+
+export async function updateBookmarkNotes(toolId: string, notes: string): Promise<void> {
+  return apiFetch<void>(`/users/me/bookmarks/${toolId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ notes }),
   });
 }
 
@@ -228,6 +234,66 @@ export async function createComparison(
 
 export async function getComparison(slug: string): Promise<Comparison> {
   return apiFetch<Comparison>(`/comparisons/${slug}`);
+}
+
+// Reviews
+export async function markReviewHelpful(slug: string, reviewId: string): Promise<{ helpful_count: number }> {
+  return apiFetch<{ helpful_count: number }>(`/tools/${slug}/reviews/${reviewId}/helpful`, {
+    method: 'POST',
+  });
+}
+
+export async function getUserReviews(): Promise<UserReview[]> {
+  const data = await apiFetch<UserReview[]>('/users/me/reviews');
+  return Array.isArray(data) ? data : [];
+}
+
+// Profile
+export async function updateProfile(data: { display_name?: string; avatar_url?: string }): Promise<User> {
+  return apiFetch<User>('/users/me', {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+// Editor Picks
+export async function getEditorPicks(pickType = 'featured', limit = 6): Promise<Tool[]> {
+  const data = await apiFetch<Tool[]>(`/editor-picks?pick_type=${pickType}&limit=${limit}`);
+  return Array.isArray(data) ? data.map(normalizeTool) : [];
+}
+
+// Password Reset
+export async function forgotPassword(email: string): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+}
+
+// Claude's Take streaming
+export async function streamClaudeTake(toolIds: string[]): Promise<ReadableStream<Uint8Array>> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}/comparisons/claude-take`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ tool_ids: toolIds }),
+  });
+
+  if (!res.ok) throw new Error(`Failed to stream: ${res.status}`);
+  return res.body!;
 }
 
 // Activity
@@ -246,5 +312,5 @@ export async function getActivity(): Promise<{ events: ActivityEvent[] }> {
   return apiFetch<{ events: ActivityEvent[] }>('/me/activity');
 }
 
-export type { SearchParams, RecommendResponse, Tool, Category, Review };
+export type { SearchParams, RecommendResponse, Tool, Category, Review, UserReview, TrendingQuery };
 export type { WorkflowStep } from './types';

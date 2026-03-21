@@ -330,6 +330,21 @@ export class ToolsService {
     return insertResult.rows[0];
   }
 
+  async markReviewHelpful(reviewId: string): Promise<{ helpful_count: number }> {
+    const result = await this.db.query<{ helpful_count: number }>(
+      `UPDATE reviews SET helpful_count = helpful_count + 1
+       WHERE id = $1
+       RETURNING helpful_count`,
+      [reviewId],
+    );
+
+    if (result.rows.length === 0) {
+      throw new NotFoundException('Review not found.');
+    }
+
+    return { helpful_count: result.rows[0].helpful_count };
+  }
+
   async findAlternatives(slug: string): Promise<AiTool[]> {
     const toolResult = await this.db.query<{ id: string; category_id: string }>(
       'SELECT id, category_id FROM ai_tools WHERE slug = $1 AND is_active = true',

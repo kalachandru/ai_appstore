@@ -1,7 +1,9 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { Pool } from 'pg';
+import { v4 as uuidv4 } from 'uuid';
 import { DB_POOL } from '../../database/database.module';
 import { AiTool, PaginatedResult } from '../catalog/tools/tools.service';
+import { CacheService } from '../../cache/cache.service';
 
 export interface SearchQuery {
   q: string;
@@ -9,11 +11,15 @@ export interface SearchQuery {
   pricing?: string;
   limit?: number;
   offset?: number;
+  userId?: string;
 }
 
 @Injectable()
 export class SearchService {
-  constructor(@Inject(DB_POOL) private readonly db: Pool) {}
+  constructor(
+    @Inject(DB_POOL) private readonly db: Pool,
+    private readonly cache: CacheService,
+  ) {}
 
   async search(query: SearchQuery): Promise<PaginatedResult<AiTool>> {
     const limit = query.limit ?? 20;
@@ -114,12 +120,48 @@ export class SearchService {
       return { data: fallbackResult.rows, total: 0, cursor: null, limit };
     }
 
-    return {
+    const finalResult = {
       data: dataResult.rows,
       total,
       cursor: null,
       limit,
     };
+
+    // Fire-and-forget: log the search query for analytics
+    if (query.q && query.q.trim().length > 1) {
+      this.db.query(
+        `INSERT INTO search_queries (id, user_id, query_text, results_count, created_at)
+         VALUES ($1, $2, $3, $4, NOW())`,
+        [uuidv4(), query.userId ?? null, query.q.trim().toLowerCase(), total],
+      ).catch(() => null);
+    }
+
+    return finalResult;
+  }
+
+  async getTrending(limit = 10): Promise<Array<{ query: string; count: number }>> {
+    const cacheKey = `trending:searches:${limit}`;
+    const cached = await this.cache.get<Array<{ query: string; count: number }>>(cacheKey);
+    if (cached) return cached;
+
+    const result = await this.db.query<{ query_text: string; count: string }>(
+      `SELECT query_text, COUNT(*) AS count
+       FROM search_queries
+       WHERE created_at > NOW() - INTERVAL '7 days'
+         AND results_count > 0
+       GROUP BY query_text
+       ORDER BY count DESC
+       LIMIT $1`,
+      [limit],
+    );
+
+    const trending = result.rows.map((r) => ({
+      query: r.query_text,
+      count: parseInt(r.count, 10),
+    }));
+
+    await this.cache.set(cacheKey, trending, 120); // 2 min TTL
+    return trending;
   }
 
   async autocomplete(q: string, limit = 5): Promise<Array<{ id: string; name: string; slug: string; logo_url: string | null }>> {

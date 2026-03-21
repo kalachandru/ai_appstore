@@ -12,6 +12,7 @@ import {
   Request,
 } from '@nestjs/common';
 import { AdminService, UpdateToolDto, UpdateCategoryDto, UpdateWorkflowDto } from './admin.service';
+import { ScoringService } from '../catalog/scoring/scoring.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles, UserRole } from '../../common/decorators/roles.decorator';
@@ -24,7 +25,10 @@ import { AuthenticatedUser } from '../../common/decorators/current-user.decorato
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly scoringService: ScoringService,
+  ) {}
 
   // ── Tools ──────────────────────────────────────────────────────────────────
 
@@ -141,5 +145,14 @@ export class AdminController {
   @Roles(UserRole.ADMIN, UserRole.EDITOR)
   getOpenReports() {
     return this.adminService.getOpenReports();
+  }
+
+  // ── Scoring ────────────────────────────────────────────────────────────────
+
+  @Post('recalculate-scores')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.ADMIN)
+  recalculateScores() {
+    return this.scoringService.recalculateAll();
   }
 }

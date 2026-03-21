@@ -2,6 +2,8 @@ import { Controller, Post, Body, Inject } from '@nestjs/common';
 import { Pool } from 'pg';
 import { DB_POOL } from '../../database/database.module';
 import { Public } from '../../common/decorators/public.decorator';
+import { AiService } from '../ai/ai.service';
+import { CacheService } from '../../cache/cache.service';
 
 interface RecommendDto {
   query: string;
@@ -43,12 +45,21 @@ interface Workflow {
 @Public()
 @Controller('recommend')
 export class RecommendController {
-  constructor(@Inject(DB_POOL) private readonly db: Pool) {}
+  constructor(
+    @Inject(DB_POOL) private readonly db: Pool,
+    private readonly ai: AiService,
+    private readonly cache: CacheService,
+  ) {}
 
   @Post()
   async recommend(@Body() dto: RecommendDto) {
     const start = Date.now();
     const query = (dto.query || '').trim();
+
+    // Check cache first
+    const cacheKey = `recommend:${query.toLowerCase()}`;
+    const cached = await this.cache.get<unknown>(cacheKey);
+    if (cached) return cached;
 
     // 1. Try to match a workflow template via task_pattern regex
     const workflowResult = await this.db.query<{
@@ -109,7 +120,45 @@ export class RecommendController {
       }
     }
 
-    // 3. No match — build a generic workflow from search results
+    // 3. Task keywords matching — use the task_keywords table for semantic matching
+    if (!matchedWorkflow) {
+      const queryWords = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+      if (queryWords.length > 0) {
+        const kwResult = await this.db.query<{
+          keyword: string;
+          synonyms: string[];
+          category_id: string;
+          weight: number;
+          category_slug: string;
+        }>(
+          `SELECT tk.keyword, tk.synonyms, tk.category_id, tk.weight, c.slug AS category_slug
+           FROM task_keywords tk
+           LEFT JOIN categories c ON tk.category_id = c.id
+           WHERE tk.keyword ILIKE ANY($1::text[])
+              OR tk.synonyms && $2::text[]
+           ORDER BY tk.weight DESC
+           LIMIT 5`,
+          [queryWords.map((w) => `%${w}%`), queryWords],
+        );
+
+        if (kwResult.rows.length > 0) {
+          const topCategoryId = kwResult.rows[0].category_id;
+          // Find best workflow in that category
+          const categoryWorkflows = workflowResult.rows.filter(
+            (wf) =>
+              (wf as unknown as { category_id?: string }).category_id === topCategoryId,
+          );
+          const targetWorkflows = categoryWorkflows.length > 0 ? categoryWorkflows : workflowResult.rows;
+
+          if (targetWorkflows.length > 0) {
+            matchedWorkflow = targetWorkflows[0];
+            confidenceScore = 0.55 + Math.min(kwResult.rows.length * 0.05, 0.2);
+          }
+        }
+      }
+    }
+
+    // 5. No match — build a generic workflow from search results
     if (!matchedWorkflow) {
       const topTools = await this.db.query<{
         id: string; slug: string; name: string; tagline: string; logo_url: string;
@@ -140,7 +189,7 @@ export class RecommendController {
         { id: 'dyn-3', step_number: 3, title: 'Refine & Launch', description: 'Polish, review, and publish your work', is_optional: false, recommended_tools: toolList.slice(6, 9) },
       ].filter((s) => s.recommended_tools.length > 0);
 
-      return {
+      const dynamicResult = {
         workflow: {
           id: 'dynamic',
           name: `${query.charAt(0).toUpperCase() + query.slice(1)} Workflow`,
@@ -156,9 +205,11 @@ export class RecommendController {
           processing_time_ms: Date.now() - start,
         },
       };
+      await this.cache.set(cacheKey, dynamicResult, 120);
+      return dynamicResult;
     }
 
-    // 3. Load steps for matched workflow
+    // 6. Load steps for matched workflow
     const stepsResult = await this.db.query<{
       id: string;
       step_number: number;
@@ -235,8 +286,38 @@ export class RecommendController {
       recommended_tools: toolsByStep.get(s.id) || [],
     }));
 
-    // 7. Increment use_count
+    // 7. Increment use_count (fire-and-forget)
     this.db.query('UPDATE workflow_templates SET use_count = use_count + 1 WHERE id = $1', [matchedWorkflow.id]).catch(() => null);
+
+    // 8. Generate Claude reasoning for top tool per step
+    const aiInputs = steps
+      .filter((s) => s.recommended_tools.length > 0)
+      .map((s) => ({
+        step_id: s.id,
+        step_title: s.title,
+        tool_id: s.recommended_tools[0].id,
+        tool_name: s.recommended_tools[0].name,
+        tool_tagline: s.recommended_tools[0].tagline,
+        tool_features: [],
+      }));
+
+    const aiReasons = await this.ai.generateWorkflowReasons(
+      query,
+      matchedWorkflow.name,
+      aiInputs,
+    ).catch(() => null);
+
+    // Merge Claude reasons into top tool of each step
+    if (aiReasons) {
+      for (const step of steps) {
+        const aiReason = aiReasons.find(
+          (r) => r.step_id === step.id && step.recommended_tools[0]?.id === r.tool_id,
+        );
+        if (aiReason?.reason && step.recommended_tools[0]) {
+          step.recommended_tools[0].reason = aiReason.reason;
+        }
+      }
+    }
 
     const workflow: Workflow = {
       id: matchedWorkflow.id,
@@ -248,7 +329,7 @@ export class RecommendController {
       steps,
     };
 
-    return {
+    const response = {
       workflow,
       metadata: {
         matched_keywords: query.split(/\s+/).filter((w) => w.length > 2),
@@ -256,5 +337,9 @@ export class RecommendController {
         processing_time_ms: Date.now() - start,
       },
     };
+
+    // Cache for 5 minutes
+    await this.cache.set(cacheKey, response, 300);
+    return response;
   }
 }

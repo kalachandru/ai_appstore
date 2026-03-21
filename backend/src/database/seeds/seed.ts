@@ -6,7 +6,10 @@ const DATABASE_URL =
   process.env.DATABASE_URL ||
   'postgresql://mohan-13582@localhost:5432/ai_platform';
 
-const pool = new Pool({ connectionString: DATABASE_URL });
+const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+});
 
 async function runMigrationIfNeeded(client: any): Promise<void> {
   const tableCheck = await client.query(`

@@ -8,6 +8,8 @@ import { RecommendationModule } from './modules/recommendation/recommendation.mo
 import { SearchModule } from './modules/search/search.module';
 import { UserModule } from './modules/user/user.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { AiModule } from './modules/ai/ai.module';
+import { CacheAppModule } from './cache/cache.module';
 
 @Module({
   imports: [
@@ -16,6 +18,8 @@ import { AdminModule } from './modules/admin/admin.module';
       envFilePath: '.env',
     }),
     DatabaseModule,
+    AiModule,
+    CacheAppModule,
     ThrottlerModule.forRoot([
       {
         ttl: 10000,

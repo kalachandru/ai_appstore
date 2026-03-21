@@ -24,19 +24,21 @@ import {
   ShoppingBag,
   Gamepad2,
   Layers,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import SearchBar from '@/components/search/SearchBar';
 import ToolGrid from '@/components/tools/ToolGrid';
-import { getCategories, getTools, getTrending } from '@/lib/api';
-import type { Category } from '@/lib/types';
+import { getCategories, getTools, getTrending, getEditorPicks } from '@/lib/api';
+import type { Category, Tool } from '@/lib/types';
 
 async function fetchHomeData() {
   try {
-    const [categoriesRes, toolsRes, trendingRes] = await Promise.allSettled([
+    const [categoriesRes, toolsRes, trendingRes, editorPicksRes] = await Promise.allSettled([
       getCategories(),
       getTools({ sort: 'ranking_score', limit: 8 }),
       getTrending(),
+      getEditorPicks('featured', 6),
     ]);
 
     const categories =
@@ -44,11 +46,13 @@ async function fetchHomeData() {
     const tools =
       toolsRes.status === 'fulfilled' ? toolsRes.value.tools : [];
     const trending =
-      trendingRes.status === 'fulfilled' ? trendingRes.value.queries : [];
+      trendingRes.status === 'fulfilled' ? trendingRes.value.map((t) => t.query) : [];
+    const editorPicks =
+      editorPicksRes.status === 'fulfilled' ? editorPicksRes.value : [];
 
-    return { categories, tools, trending };
+    return { categories, tools, trending, editorPicks };
   } catch {
-    return { categories: [], tools: [], trending: [] };
+    return { categories: [], tools: [], trending: [], editorPicks: [] };
   }
 }
 
@@ -120,7 +124,7 @@ const howItWorksSteps = [
 ];
 
 export default async function HomePage() {
-  const { categories, tools, trending } = await fetchHomeData();
+  const { categories, tools, trending, editorPicks } = await fetchHomeData();
 
   return (
     <div>
@@ -283,6 +287,78 @@ export default async function HomePage() {
               >
                 View all categories <ChevronRight className="w-4 h-4" />
               </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Editor's Picks */}
+      {editorPicks.length > 0 && (
+        <section className="py-16 bg-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center justify-between mb-8">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100">
+                    <Sparkles className="w-4 h-4 text-amber-600" />
+                  </div>
+                  <h2 className="text-3xl font-bold text-gray-900">Editor&apos;s Picks</h2>
+                </div>
+                <p className="text-gray-500">Handpicked by our team — the best tools for their category.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {editorPicks.map((tool: Tool) => (
+                <div key={tool.id} className="relative">
+                  <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-amber-100 to-yellow-50 -m-0.5 rounded-2xl" />
+                  <div className="relative bg-white rounded-2xl border border-amber-200 p-5 hover:shadow-lg transition-shadow">
+                    <div className="flex items-start gap-3 mb-3">
+                      <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 bg-gradient-to-br from-primary-700 to-secondary-600 flex items-center justify-center">
+                        {tool.logo_url ? (
+                          <img src={tool.logo_url} alt={tool.name} className="w-full h-full object-contain" />
+                        ) : (
+                          <span className="text-white font-bold text-base">{tool.name.charAt(0)}</span>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href={`/tools/${tool.slug}`}
+                            className="font-semibold text-gray-900 text-sm hover:text-primary-700 transition-colors truncate"
+                          >
+                            {tool.name}
+                          </Link>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-0.5">{tool.category_name}</p>
+                      </div>
+                      <span className="flex-shrink-0 inline-flex items-center gap-1 bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        ★ Pick
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-600 line-clamp-2 mb-3">
+                      {tool.editor_pick_headline || tool.tagline}
+                    </p>
+                    {tool.avg_rating > 0 && (
+                      <div className="flex items-center gap-1 mb-3">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`w-3 h-3 ${s <= Math.round(tool.avg_rating) ? 'text-amber-400 fill-amber-400' : 'text-gray-200 fill-gray-200'}`}
+                          />
+                        ))}
+                        <span className="text-xs text-gray-500 ml-1">{tool.avg_rating.toFixed(1)}</span>
+                      </div>
+                    )}
+                    <Link
+                      href={`/tools/${tool.slug}`}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors"
+                    >
+                      View details <ChevronRight className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </section>

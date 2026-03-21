@@ -13,6 +13,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import ComparisonTable from '@/components/tools/ComparisonTable';
+import ClaudeTakePanel from '@/components/tools/ClaudeTakePanel';
 import SearchBar from '@/components/search/SearchBar';
 import {
   getToolBySlug,
@@ -283,13 +284,16 @@ export default function ComparePage() {
             )}
 
             {tools.length >= 1 && (
-              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                <ComparisonTable
-                  tools={tools}
-                  onRemoveTool={handleRemoveTool}
-                  onAddTool={tools.length < 4 ? () => setShowAddSearch(true) : undefined}
-                />
-              </div>
+              <>
+                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                  <ComparisonTable
+                    tools={tools}
+                    onRemoveTool={handleRemoveTool}
+                    onAddTool={tools.length < 4 ? () => setShowAddSearch(true) : undefined}
+                  />
+                </div>
+                <ClaudeTakePanel tools={tools} />
+              </>
             )}
           </>
         )}

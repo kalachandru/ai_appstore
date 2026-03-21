@@ -11,8 +11,10 @@ export const DB_POOL = 'DB_POOL';
       provide: DB_POOL,
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
+        const isProduction = config.get<string>('NODE_ENV') === 'production';
         const pool = new Pool({
           connectionString: config.get<string>('DATABASE_URL'),
+          ssl: isProduction ? { rejectUnauthorized: false } : false,
           max: 20,
           idleTimeoutMillis: 30000,
           connectionTimeoutMillis: 2000,

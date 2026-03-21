@@ -8,6 +8,7 @@ export interface Tool {
   category_name: string;
   website_url: string;
   logo_url: string | null;
+  screenshot_urls?: string[] | null;
   pricing_model: 'free' | 'freemium' | 'paid' | 'enterprise' | 'contact';
   features: string[];
   platforms: string[];
@@ -23,6 +24,27 @@ export interface Tool {
   company_name: string | null;
   pricing_details: PricingDetails | null;
   tags: string[];
+  // Editor's Pick fields (populated when returned from editor-picks endpoint)
+  is_editor_pick?: boolean;
+  editor_pick_headline?: string;
+  editor_pick_reason?: string;
+}
+
+export interface UserReview {
+  id: string;
+  rating: number;
+  title: string | null;
+  body: string | null;
+  created_at: string;
+  helpful_count: number;
+  tool_name: string;
+  tool_slug: string;
+  tool_logo_url: string | null;
+}
+
+export interface TrendingQuery {
+  query: string;
+  count: number;
 }
 
 export interface PricingPlan {

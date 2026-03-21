@@ -18,14 +18,21 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '@/lib/auth';
-import { getBookmarks, removeBookmark, getActivity } from '@/lib/api';
-import type { Bookmark as BookmarkType, ActivityEvent } from '@/lib/types';
+import { getBookmarks, removeBookmark, getActivity, getUserReviews } from '@/lib/api';
+import type { Bookmark as BookmarkType, ActivityEvent, UserReview } from '@/lib/types';
 import ToolGrid from '@/components/tools/ToolGrid';
 import StarRating from '@/components/ui/StarRating';
+import EditProfileModal from '@/components/dashboard/EditProfileModal';
 
 type TabId = 'bookmarks' | 'reviews' | 'activity';
 
-function ProfileSection({ user }: { user: { display_name: string; email: string; avatar_url: string | null; role: string } }) {
+function ProfileSection({
+  user,
+  onEditClick,
+}: {
+  user: { display_name: string; email: string; avatar_url: string | null; role: string };
+  onEditClick: () => void;
+}) {
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
       <div className="flex items-start gap-4">
@@ -45,7 +52,10 @@ function ProfileSection({ user }: { user: { display_name: string; email: string;
           </div>
           <p className="text-sm text-gray-500 mt-0.5">{user.email}</p>
         </div>
-        <button className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 border border-gray-200 hover:border-gray-300 px-3 py-1.5 rounded-lg transition-colors">
+        <button
+          onClick={onEditClick}
+          className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 border border-gray-200 hover:border-gray-300 px-3 py-1.5 rounded-lg transition-colors"
+        >
           <Edit2 className="w-3.5 h-3.5" />
           Edit Profile
         </button>
@@ -62,10 +72,13 @@ export default function DashboardPage() {
 
   const [activeTab, setActiveTab] = useState<TabId>(tabParam || 'bookmarks');
   const [bookmarks, setBookmarks] = useState<BookmarkType[]>([]);
+  const [reviews, setReviews] = useState<UserReview[]>([]);
   const [activityEvents, setActivityEvents] = useState<ActivityEvent[]>([]);
   const [bookmarksLoading, setBookmarksLoading] = useState(false);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
   const [activityLoading, setActivityLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showEditProfile, setShowEditProfile] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -106,11 +119,27 @@ export default function DashboardPage() {
     }
   }, [user, loadBookmarks]);
 
+  const loadReviews = useCallback(async () => {
+    if (!user) return;
+    setReviewsLoading(true);
+    try {
+      const data = await getUserReviews();
+      setReviews(data);
+    } catch {
+      // ignore
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [user]);
+
   useEffect(() => {
     if (user && activeTab === 'activity' && activityEvents.length === 0) {
       loadActivity();
     }
-  }, [user, activeTab, activityEvents.length, loadActivity]);
+    if (user && activeTab === 'reviews' && reviews.length === 0) {
+      loadReviews();
+    }
+  }, [user, activeTab, activityEvents.length, reviews.length, loadActivity, loadReviews]);
 
   const handleRemoveBookmark = async (toolId: string) => {
     try {
@@ -133,7 +162,7 @@ export default function DashboardPage() {
 
   const tabs: { id: TabId; label: string; icon: React.ElementType; count?: number }[] = [
     { id: 'bookmarks', label: 'Bookmarks', icon: Bookmark, count: bookmarks.length },
-    { id: 'reviews', label: 'My Reviews', icon: Star },
+    { id: 'reviews', label: 'My Reviews', icon: Star, count: reviews.length || undefined },
     { id: 'activity', label: 'Activity', icon: Activity },
   ];
 
@@ -149,7 +178,20 @@ export default function DashboardPage() {
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {/* Profile */}
-        <ProfileSection user={user} />
+        <ProfileSection user={user} onEditClick={() => setShowEditProfile(true)} />
+
+        {/* Edit Profile Modal */}
+        {showEditProfile && (
+          <EditProfileModal
+            user={user}
+            onClose={() => setShowEditProfile(false)}
+            onSaved={() => {
+              setShowEditProfile(false);
+              // Refresh user from auth context happens via page reload or auth refresh
+              window.location.reload();
+            }}
+          />
+        )}
 
         {error && (
           <div className="flex items-center gap-2 text-red-600 bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
@@ -264,19 +306,72 @@ export default function DashboardPage() {
             {/* Reviews tab */}
             {activeTab === 'reviews' && (
               <div>
-                <div className="text-center py-12">
-                  <BookOpen className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                  <h3 className="font-semibold text-gray-900 mb-2">No reviews yet</h3>
-                  <p className="text-sm text-gray-500 mb-4">
-                    Share your experience with AI tools you&apos;ve used.
-                  </p>
-                  <Link
-                    href="/search"
-                    className="inline-flex items-center gap-2 bg-primary-700 text-white font-medium px-4 py-2 rounded-lg hover:bg-primary-800 transition-colors text-sm"
-                  >
-                    Find Tools to Review
-                  </Link>
-                </div>
+                {reviewsLoading ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="w-6 h-6 animate-spin text-primary-700" />
+                  </div>
+                ) : reviews.length === 0 ? (
+                  <div className="text-center py-12">
+                    <BookOpen className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+                    <h3 className="font-semibold text-gray-900 mb-2">No reviews yet</h3>
+                    <p className="text-sm text-gray-500 mb-4">
+                      Share your experience with AI tools you&apos;ve used.
+                    </p>
+                    <Link
+                      href="/search"
+                      className="inline-flex items-center gap-2 bg-primary-700 text-white font-medium px-4 py-2 rounded-lg hover:bg-primary-800 transition-colors text-sm"
+                    >
+                      Find Tools to Review
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-sm text-gray-500 mb-2">{reviews.length} review{reviews.length !== 1 ? 's' : ''}</p>
+                    {reviews.map((review) => (
+                      <div key={review.id} className="border border-gray-200 rounded-xl p-4">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center text-sm font-bold text-gray-500 flex-shrink-0 overflow-hidden">
+                            {review.tool_logo_url ? (
+                              <img src={review.tool_logo_url} alt={review.tool_name} className="w-full h-full object-cover" />
+                            ) : (
+                              review.tool_name.charAt(0)
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <Link
+                                href={`/tools/${review.tool_slug}`}
+                                className="font-semibold text-sm text-gray-900 hover:text-primary-700 transition-colors"
+                              >
+                                {review.tool_name}
+                              </Link>
+                              <span className="text-xs text-gray-400 flex-shrink-0">
+                                {new Date(review.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1 mt-0.5">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={`w-3.5 h-3.5 ${i < review.rating ? 'fill-amber-400 text-amber-400' : 'text-gray-200'}`}
+                                />
+                              ))}
+                            </div>
+                            {review.title && (
+                              <p className="text-sm font-medium text-gray-800 mt-1">{review.title}</p>
+                            )}
+                            {review.body && (
+                              <p className="text-sm text-gray-600 mt-0.5 line-clamp-2">{review.body}</p>
+                            )}
+                            {review.helpful_count > 0 && (
+                              <p className="text-xs text-gray-400 mt-1">{review.helpful_count} people found this helpful</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

@@ -19,6 +19,7 @@ import Badge from '@/components/ui/Badge';
 import ToolActionButtons from './ToolActionButtons';
 import CompareCTA from './CompareCTA';
 import ToolTabs from './ToolTabs';
+import ScreenshotGallery from '@/components/tools/ScreenshotGallery';
 
 interface Props {
   params: { slug: string };
@@ -185,6 +186,9 @@ export default async function ToolProfilePage({ params }: Props) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left: tabs content */}
           <div className="lg:col-span-2">
+            {tool.screenshot_urls && tool.screenshot_urls.length > 0 && (
+              <ScreenshotGallery screenshots={tool.screenshot_urls} toolName={tool.name} />
+            )}
             <ToolTabs
               tool={tool}
               reviews={reviewsResult?.reviews || []}
