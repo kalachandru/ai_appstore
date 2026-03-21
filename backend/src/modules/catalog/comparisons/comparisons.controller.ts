@@ -11,16 +11,21 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { IsArray, IsUUID } from 'class-validator';
 import { ComparisonsService } from './comparisons.service';
 import { Public } from '../../../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { OptionalJwtGuard } from '../../../common/guards/optional-jwt.guard';
 
 class CreateComparisonDto {
+  @IsArray()
+  @IsUUID('4', { each: true })
   tool_ids: string[];
 }
 
 class ClaudeTakeDto {
+  @IsArray()
+  @IsUUID('4', { each: true })
   tool_ids: string[];
 }
 
