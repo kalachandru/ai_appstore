@@ -32,9 +32,10 @@ export class AiService {
   private client: Anthropic | null = null;
 
   constructor(private readonly config: ConfigService) {
-    const apiKey = this.config.get<string>('ANTHROPIC_API_KEY');
+    const apiKey = this.config.get<string>('ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY;
     if (apiKey) {
       this.client = new Anthropic({ apiKey });
+      console.log('[AiService] Anthropic client initialized');
     } else {
       console.warn('[AiService] ANTHROPIC_API_KEY not set — AI features disabled');
     }
@@ -109,8 +110,12 @@ Respond ONLY with valid JSON array:
    * Yields string chunks. Callers write them to the response stream.
    */
   async *streamComparisonTake(tools: ToolSummary[]): AsyncGenerator<string> {
-    if (!this.client || tools.length < 2) {
-      yield "Claude's Take requires at least 2 tools and an active API key.";
+    if (!this.client) {
+      yield "Claude's Take requires an active API key. Please set ANTHROPIC_API_KEY.";
+      return;
+    }
+    if (tools.length < 2) {
+      yield `Claude's Take requires at least 2 tools (received ${tools.length}).`;
       return;
     }
 
