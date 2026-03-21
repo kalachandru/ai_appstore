@@ -6,9 +6,10 @@ const DATABASE_URL =
   process.env.DATABASE_URL ||
   'postgresql://mohan-13582@localhost:5432/ai_platform';
 
+const useSSL = !!(process.env.RAILWAY_ENVIRONMENT || process.env.NODE_ENV === 'production');
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+  ssl: useSSL ? { rejectUnauthorized: false } : false,
 });
 
 async function runMigrationIfNeeded(client: any): Promise<void> {
@@ -21,7 +22,7 @@ async function runMigrationIfNeeded(client: any): Promise<void> {
   `);
 
   if (!tableCheck.rows[0].exists) {
-    console.log('Tables not found. Running migration...');
+    console.log('Tables not found. Running migration 001...');
     const migrationPath = path.join(
       __dirname,
       '../migrations/001_initial.sql',
@@ -29,14 +30,22 @@ async function runMigrationIfNeeded(client: any): Promise<void> {
     if (fs.existsSync(migrationPath)) {
       const sql = fs.readFileSync(migrationPath, 'utf8');
       await client.query(sql);
-      console.log('Migration completed.');
+      console.log('Migration 001 completed.');
     } else {
       console.warn(
-        `Migration file not found at ${migrationPath}. Skipping migration.`,
+        `Migration file not found at ${migrationPath}. Skipping.`,
       );
     }
   } else {
-    console.log('Tables already exist. Skipping migration.');
+    console.log('Tables already exist. Skipping migration 001.');
+  }
+
+  // Always run additive migrations (they use IF NOT EXISTS / ADD COLUMN IF NOT EXISTS)
+  const migration002 = path.join(__dirname, '../migrations/002_password_reset.sql');
+  if (fs.existsSync(migration002)) {
+    const sql = fs.readFileSync(migration002, 'utf8');
+    await client.query(sql);
+    console.log('Migration 002 applied.');
   }
 }
 

@@ -3,6 +3,6 @@ builder = "nixpacks"
 buildCommand = "npm install --include=dev && npm run build"
 
 [deploy]
-startCommand = "npm run seed:prod && npm run start"
+startCommand = "npm run seed:prod; npm run start"
 restartPolicyType = "on_failure"
 restartPolicyMaxRetries = 3
