@@ -24,11 +24,11 @@ export default function HeroSearchBar({ suggestions }: Props) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!query.trim()) return;
-    router.push(`/search?q=${encodeURIComponent(query.trim())}&tab=workflow`);
+    router.push(`/search?q=${encodeURIComponent(query.trim())}`);
   }
 
   function handlePill(text: string) {
-    router.push(`/search?q=${encodeURIComponent(text)}&tab=workflow`);
+    router.push(`/search?q=${encodeURIComponent(text)}`);
   }
 
   return (

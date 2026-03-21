@@ -5,6 +5,24 @@ import { Public } from '../../common/decorators/public.decorator';
 import { AiService } from '../ai/ai.service';
 import { CacheService } from '../../cache/cache.service';
 
+// Words that should not be used for workflow matching
+const STOP_WORDS = new Set([
+  'the', 'a', 'an', 'is', 'are', 'was', 'be', 'been', 'for', 'to', 'of',
+  'in', 'on', 'at', 'no', 'by', 'as', 'or', 'and', 'ai', 'with', 'tool',
+  'tools', 'app', 'apps', 'use', 'using', 'best', 'good', 'top', 'how',
+  'what', 'get', 'do', 'my', 'me', 'you', 'it', 'its', 'this', 'that',
+  'can', 'could', 'would', 'should', 'will', 'help', 'need', 'want', 'find',
+  'show', 'free', 'new', 'vs', 'like', 'also', 'some', 'any',
+]);
+
+function getSignificantWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[\s\-_]+/)
+    .map((w) => w.replace(/[^a-z]/g, ''))
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+}
+
 interface RecommendDto {
   query: string;
   filters?: Record<string, unknown>;
@@ -70,8 +88,9 @@ export class RecommendController {
       task_pattern: string;
       complexity: string;
       estimated_time: string;
+      category_id: string;
     }>(
-      `SELECT id, name, slug, description, task_pattern, complexity, estimated_time
+      `SELECT id, name, slug, description, task_pattern, complexity, estimated_time, category_id
        FROM workflow_templates
        WHERE is_active = true
        ORDER BY use_count DESC, created_at ASC
@@ -95,35 +114,40 @@ export class RecommendController {
       }
     }
 
-    // 2. Keyword scoring — match query words against workflow name + description
+    // 2. Keyword scoring — match significant query words against workflow name
     if (!matchedWorkflow) {
-      const queryWords = query.toLowerCase().split(/\s+/).filter((w) => w.length >= 2);
-      let bestScore = 0;
-      let bestMatch: typeof workflowResult.rows[0] | null = null;
+      const queryWords = getSignificantWords(query);
+      if (queryWords.length > 0) {
+        let bestScore = 0;
+        let bestMatch: typeof workflowResult.rows[0] | null = null;
 
-      for (const wf of workflowResult.rows) {
-        // Only match against workflow name (not description) to avoid false positives
-        const wfText = wf.name.toLowerCase();
-        // Filter out short stop-words (≤2 chars) so "a", "an", "of" don't create false prefix matches
-        const wfWords = wfText.split(/\W+/).filter((w) => w.length > 2);
-        const score = queryWords.reduce((acc, qw) => {
-          return acc + (wfWords.some((ww) => ww === qw) ? 2 : wfWords.some((ww) => ww.startsWith(qw) || qw.startsWith(ww)) ? 1 : 0);
-        }, 0);
-        if (score > bestScore) {
-          bestScore = score;
-          bestMatch = wf;
+        for (const wf of workflowResult.rows) {
+          const wfWords = getSignificantWords(wf.name);
+          let score = 0;
+          for (const qw of queryWords) {
+            if (wfWords.some((ww) => ww === qw)) {
+              score += 3; // exact match
+            } else if (qw.length >= 5 && wfWords.some((ww) => ww.startsWith(qw) || qw.startsWith(ww))) {
+              score += 1; // prefix match only for longer words
+            }
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestMatch = wf;
+          }
         }
-      }
 
-      if (bestScore >= 2 && bestMatch) {
-        matchedWorkflow = bestMatch;
-        confidenceScore = 0.4 + Math.min(bestScore * 0.12, 0.35);
+        // Require at least one strong match (exact word hit)
+        if (bestScore >= 3 && bestMatch) {
+          matchedWorkflow = bestMatch;
+          confidenceScore = 0.50 + Math.min(bestScore * 0.08, 0.30);
+        }
       }
     }
 
-    // 3. Task keywords matching — use the task_keywords table for semantic matching
+    // 3. Task keywords matching — exact keyword/synonym match to find relevant category
     if (!matchedWorkflow) {
-      const queryWords = query.toLowerCase().split(/\s+/).filter((w) => w.length >= 2);
+      const queryWords = getSignificantWords(query);
       if (queryWords.length > 0) {
         const kwResult = await this.db.query<{
           keyword: string;
@@ -135,24 +159,22 @@ export class RecommendController {
           `SELECT tk.keyword, tk.synonyms, tk.category_id, tk.weight, c.slug AS category_slug
            FROM task_keywords tk
            LEFT JOIN categories c ON tk.category_id = c.id
-           WHERE tk.keyword ILIKE ANY($1::text[])
-              OR tk.synonyms && $2::text[]
+           WHERE tk.keyword = ANY($1::text[])
+              OR tk.synonyms && $1::text[]
            ORDER BY tk.weight DESC
            LIMIT 5`,
-          [queryWords.map((w) => `%${w}%`), queryWords],
+          [queryWords],
         );
 
         if (kwResult.rows.length > 0) {
           const topCategoryId = kwResult.rows[0].category_id;
-          // Find best workflow in that category
+          // Only use a workflow from the matched category — never fall back to all workflows
           const categoryWorkflows = workflowResult.rows.filter(
-            (wf) =>
-              (wf as unknown as { category_id?: string }).category_id === topCategoryId,
+            (wf) => wf.category_id === topCategoryId,
           );
-          const targetWorkflows = categoryWorkflows.length > 0 ? categoryWorkflows : workflowResult.rows;
 
-          if (targetWorkflows.length > 0) {
-            matchedWorkflow = targetWorkflows[0];
+          if (categoryWorkflows.length > 0) {
+            matchedWorkflow = categoryWorkflows[0];
             confidenceScore = 0.55 + Math.min(kwResult.rows.length * 0.05, 0.2);
           }
         }
@@ -161,21 +183,28 @@ export class RecommendController {
 
     // 5. No match — build a generic workflow from search results
     if (!matchedWorkflow) {
+      // Build per-word ILIKE patterns for broader matching (e.g. "image upscaler" → ["%image%", "%upscaler%"])
+      const sigWords = getSignificantWords(query);
+      const wordPatterns = sigWords.length > 0 ? sigWords.map((w) => `%${w}%`) : [`%${query}%`];
+
       const topTools = await this.db.query<{
         id: string; slug: string; name: string; tagline: string; logo_url: string;
         pricing_model: string; avg_rating: string; ranking_score: string;
       }>(
         `SELECT t.id, t.slug, t.name, t.tagline, t.logo_url, t.pricing_model, t.avg_rating, t.ranking_score
          FROM ai_tools t
-         LEFT JOIN categories c ON t.category_id = c.id
          WHERE t.is_active = true
-           AND (to_tsvector('english', t.name || ' ' || COALESCE(t.tagline,'') || ' ' || t.description) @@ plainto_tsquery('english', $1)
-             OR t.name ILIKE $2 OR t.description ILIKE $2)
+           AND (
+             to_tsvector('english', t.name || ' ' || COALESCE(t.tagline,'') || ' ' || COALESCE(t.description,'')) @@ plainto_tsquery('english', $1)
+             OR t.name ILIKE ANY($2::text[])
+             OR t.tagline ILIKE ANY($2::text[])
+             OR t.description ILIKE ANY($2::text[])
+           )
          ORDER BY t.ranking_score DESC LIMIT 9`,
-        [query, `%${query}%`],
+        [query, wordPatterns],
       );
 
-      // If query-specific search returned nothing, fall back to top-ranked tools overall
+      // Only fall back to top-ranked tools if we truly have nothing relevant
       let toolsSource = topTools.rows;
       if (toolsSource.length < 3) {
         const fallback = await this.db.query<typeof topTools.rows[0]>(
@@ -183,7 +212,8 @@ export class RecommendController {
            FROM ai_tools t WHERE t.is_active = true
            ORDER BY t.ranking_score DESC LIMIT 9`,
         );
-        toolsSource = [...topTools.rows, ...fallback.rows].slice(0, 9);
+        // Append fallback but keep query-relevant tools at top
+        toolsSource = [...topTools.rows, ...fallback.rows.filter(f => !topTools.rows.find(t => t.id === f.id))].slice(0, 9);
       }
 
       const toolList = toolsSource.map((t, i) => ({

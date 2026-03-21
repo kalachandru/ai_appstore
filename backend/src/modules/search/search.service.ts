@@ -52,7 +52,15 @@ export class SearchService {
         to_tsvector('english', t.name || ' ' || COALESCE(t.tagline,'') || ' ' || t.description || ' ' || COALESCE(array_to_string(t.features, ' '), '')) @@ plainto_tsquery('english', $1)
         OR t.name ILIKE $2 OR t.tagline ILIKE $2 OR t.description ILIKE $2
         OR array_to_string(t.features, ' ') ILIKE $2
+        OR array_to_string(t.integrations, ' ') ILIKE $2
         OR c.name ILIKE $2 OR c.description ILIKE $2
+        OR EXISTS (
+          SELECT 1 FROM tool_tag_map ttm
+          JOIN tool_tags tt ON ttm.tag_id = tt.id
+          WHERE ttm.tool_id = t.id
+            AND (tt.name ILIKE $2 OR tt.slug ILIKE $2
+              OR array_to_string(COALESCE(tt.synonyms, ARRAY[]::text[]), ' ') ILIKE $2)
+        )
         OR ${wordCondition}
       )`,
       't.is_active = true',
