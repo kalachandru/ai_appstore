@@ -58,8 +58,7 @@ export class SearchService {
           SELECT 1 FROM tool_tag_map ttm
           JOIN tool_tags tt ON ttm.tag_id = tt.id
           WHERE ttm.tool_id = t.id
-            AND (tt.name ILIKE $2 OR tt.slug ILIKE $2
-              OR array_to_string(COALESCE(tt.synonyms, ARRAY[]::text[]), ' ') ILIKE $2)
+            AND (tt.name ILIKE $2 OR tt.slug ILIKE $2)
         )
         OR ${wordCondition}
       )`,

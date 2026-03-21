@@ -57,9 +57,8 @@ export default function HeroSearchBar({ suggestions }: Props) {
         </div>
       </form>
 
-      {/* Try suggestions */}
-      <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
-        <span className="text-sm text-gray-500">Try:</span>
+      {/* Quick suggestion pills */}
+      <div className="flex flex-wrap justify-center gap-2 mt-5">
         {pills.map((text) => (
           <button
             key={text}
