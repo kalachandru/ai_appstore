@@ -49,12 +49,18 @@ export default function ComparePage() {
         setTools(comparison.tools || []);
       } else if (toolsParam) {
         const ids = toolsParam.split(',').filter(Boolean).slice(0, 4);
-        // Try to load by ID or slug
         const toolPromises = ids.map((id) =>
-          getToolBySlug(id).catch(() => null)
+          getToolBySlug(id).catch((err) => {
+            console.error(`Failed to load tool "${id}":`, err);
+            return null;
+          })
         );
         const results = await Promise.all(toolPromises);
-        setTools(results.filter((t): t is Tool => t !== null));
+        const loaded = results.filter((t): t is Tool => t !== null);
+        if (loaded.length === 0 && ids.length > 0) {
+          setError('Could not load the selected tools. The server may be starting up — please try again in a moment.');
+        }
+        setTools(loaded);
       } else {
         setTools([]);
       }
@@ -243,9 +249,17 @@ export default function ComparePage() {
         )}
 
         {error && (
-          <div className="flex items-center gap-2 text-red-600 bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
-            <AlertCircle className="w-4 h-4" />
-            {error}
+          <div className="flex items-center justify-between gap-2 text-red-600 bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              {error}
+            </div>
+            <button
+              onClick={loadTools}
+              className="text-sm font-medium underline whitespace-nowrap"
+            >
+              Retry
+            </button>
           </div>
         )}
 
