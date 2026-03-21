@@ -6,6 +6,7 @@ export interface Tool {
   description: string;
   category_id: string;
   category_name: string;
+  category_slug?: string;
   website_url: string;
   logo_url: string | null;
   screenshot_urls?: string[] | null;

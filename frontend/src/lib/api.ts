@@ -99,13 +99,31 @@ export async function recommend(
 }
 
 export async function searchTools(params: SearchParams): Promise<SearchResult> {
-  const query = buildQuery(params as Record<string, string | number | boolean | undefined>);
+  // Backend expects `offset` not `page`; convert here so callers can use either
+  const { page, limit, ...rest } = params;
+  const resolvedLimit = limit ?? 20;
+  const offset = page && page > 1 ? (page - 1) * resolvedLimit : undefined;
+  const queryParams = { ...rest, limit: resolvedLimit, ...(offset !== undefined ? { offset } : {}) };
+  const query = buildQuery(queryParams as Record<string, string | number | boolean | undefined>);
   const res = await apiFetch<{ data?: Tool[]; tools?: Tool[]; total: number; query?: string; cursor?: string | null; limit?: number }>(`/search${query}`);
   return { tools: (res.tools ?? res.data ?? []).map(normalizeTool), total: res.total, query: res.query ?? params.q ?? '' };
 }
 
 export async function autocomplete(q: string): Promise<AutocompleteResult> {
-  return apiFetch<AutocompleteResult>(`/search/autocomplete?q=${encodeURIComponent(q)}`);
+  const data = await apiFetch<
+    Array<{ id: string; name: string; slug: string; logo_url: string | null }> | AutocompleteResult
+  >(`/search/autocomplete?q=${encodeURIComponent(q)}`);
+  // Backend returns a plain array; normalize to the expected suggestions shape
+  if (Array.isArray(data)) {
+    return {
+      suggestions: data.map((item) => ({
+        type: 'tool' as const,
+        text: item.name,
+        slug: item.slug,
+      })),
+    };
+  }
+  return data as AutocompleteResult;
 }
 
 export async function getTrending(): Promise<TrendingQuery[]> {
@@ -120,8 +138,15 @@ export async function getTools(params?: SearchParams): Promise<SearchResult> {
 }
 
 export async function getToolBySlug(slug: string): Promise<Tool> {
-  const tool = await apiFetch<Tool>(`/tools/${slug}`);
-  return normalizeTool(tool);
+  const tool = await apiFetch<Tool & { tags?: Array<string | { id: string; name: string; slug: string }> }>(`/tools/${slug}`);
+  const normalized = normalizeTool(tool);
+  // Backend returns tags as ToolTag[] objects; normalize to string[] of tag names
+  if (Array.isArray(normalized.tags)) {
+    normalized.tags = (normalized.tags as Array<string | { name: string }>).map((t) =>
+      typeof t === 'object' && t !== null ? t.name : String(t)
+    );
+  }
+  return normalized;
 }
 
 export async function getToolReviews(
@@ -129,7 +154,28 @@ export async function getToolReviews(
   params?: { page?: number; limit?: number; sort?: string }
 ): Promise<{ reviews: Review[]; total: number; avg_rating: number; rating_distribution: Record<number, number> }> {
   const query = buildQuery((params || {}) as Record<string, string | number | boolean | undefined>);
-  return apiFetch(`/tools/${slug}/reviews${query}`);
+  const res = await apiFetch<{
+    reviews?: Review[];
+    data?: Review[];
+    total: number;
+    avg_rating?: number;
+    rating_distribution?: Record<number, number>;
+  }>(`/tools/${slug}/reviews${query}`);
+
+  // Normalize: backend used to return `data`, now returns `reviews`
+  const rawReviews = res.reviews ?? res.data ?? [];
+  // Normalize field names: backend may return `display_name` directly
+  const reviews: Review[] = rawReviews.map((r: Review & { user_display_name?: string }) => ({
+    ...r,
+    display_name: r.display_name || r.user_display_name || 'Anonymous',
+  }));
+
+  return {
+    reviews,
+    total: res.total ?? 0,
+    avg_rating: res.avg_rating ?? 0,
+    rating_distribution: res.rating_distribution ?? {},
+  };
 }
 
 export async function getToolAlternatives(slug: string): Promise<{ tools: Tool[] }> {
@@ -161,7 +207,11 @@ export async function getCategoryTools(
   slug: string,
   params?: SearchParams
 ): Promise<SearchResult> {
-  const query = buildQuery((params || {}) as Record<string, string | number | boolean | undefined>);
+  const { page, limit, ...rest } = params || {};
+  const resolvedLimit = limit ?? 20;
+  const offset = page && page > 1 ? (page - 1) * resolvedLimit : undefined;
+  const queryParams = { ...rest, limit: resolvedLimit, ...(offset !== undefined ? { offset } : {}) };
+  const query = buildQuery(queryParams as Record<string, string | number | boolean | undefined>);
   const res = await apiFetch<{ data?: Tool[]; tools?: Tool[]; total: number; cursor?: string | null; limit?: number }>(`/categories/${slug}/tools${query}`);
   return { tools: (res.tools ?? res.data ?? []).map(normalizeTool), total: res.total, query: '' };
 }
@@ -199,8 +249,35 @@ export async function getMe(): Promise<User> {
 
 // Bookmarks
 export async function getBookmarks(): Promise<{ bookmarks: Bookmark[] }> {
-  const data = await apiFetch<Bookmark[]>('/users/me/bookmarks');
-  return { bookmarks: Array.isArray(data) ? data : [] };
+  const data = await apiFetch<Array<{
+    id: string;
+    tool_id: string;
+    tool_slug: string;
+    tool_name: string;
+    tool_logo_url: string | null;
+    tool_tagline: string | null;
+    notes: string | null;
+    created_at: string;
+    // new nested shape if API is updated
+    tool?: Tool;
+  }>>('/users/me/bookmarks');
+
+  const raw = Array.isArray(data) ? data : [];
+  const bookmarks: Bookmark[] = raw.map((b) => ({
+    id: b.id,
+    tool_id: b.tool_id,
+    notes: b.notes ?? null,
+    created_at: b.created_at,
+    tool: b.tool ?? ({
+      id: b.tool_id,
+      slug: b.tool_slug || '',
+      name: b.tool_name || '',
+      tagline: b.tool_tagline || '',
+      logo_url: b.tool_logo_url ?? null,
+    } as Tool),
+  }));
+
+  return { bookmarks };
 }
 
 export async function addBookmark(toolId: string): Promise<Bookmark> {
@@ -278,7 +355,7 @@ export async function resetPassword(token: string, newPassword: string): Promise
 }
 
 // Claude's Take streaming
-export async function streamClaudeTake(toolIds: string[]): Promise<ReadableStream<Uint8Array>> {
+export async function streamClaudeTake(toolIds: string[], signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
   const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -290,6 +367,7 @@ export async function streamClaudeTake(toolIds: string[]): Promise<ReadableStrea
     method: 'POST',
     headers,
     body: JSON.stringify({ tool_ids: toolIds }),
+    signal,
   });
 
   if (!res.ok) throw new Error(`Failed to stream: ${res.status}`);
@@ -309,7 +387,12 @@ export async function logActivity(data: {
 }
 
 export async function getActivity(): Promise<{ events: ActivityEvent[] }> {
-  return apiFetch<{ events: ActivityEvent[] }>('/me/activity');
+  try {
+    return await apiFetch<{ events: ActivityEvent[] }>('/users/me/activity');
+  } catch {
+    // Activity endpoint may not be implemented yet; return empty list gracefully
+    return { events: [] };
+  }
 }
 
 export type { SearchParams, RecommendResponse, Tool, Category, Review, UserReview, TrendingQuery };

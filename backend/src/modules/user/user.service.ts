@@ -14,6 +14,8 @@ export interface UserBookmark {
   tool_slug: string;
   tool_name: string;
   tool_logo_url: string | null;
+  tool_tagline: string | null;
+  notes: string | null;
   created_at: Date;
 }
 
@@ -74,12 +76,14 @@ export class UserService {
   async getBookmarks(userId: string): Promise<UserBookmark[]> {
     const result = await this.db.query<UserBookmark>(
       `SELECT
-        b.id, b.tool_id, b.created_at,
-        t.slug AS tool_slug, t.name AS tool_name, t.logo_url AS tool_logo_url
+        b.id, b.tool_id, b.created_at, b.notes,
+        t.slug AS tool_slug, t.name AS tool_name,
+        t.logo_url AS tool_logo_url, t.tagline AS tool_tagline
        FROM bookmarks b
        JOIN ai_tools t ON b.tool_id = t.id
        WHERE b.user_id = $1
-       ORDER BY b.created_at DESC`,
+       ORDER BY b.created_at DESC
+       LIMIT 200`,
       [userId],
     );
 
@@ -140,7 +144,8 @@ export class UserService {
        FROM reviews r
        JOIN ai_tools t ON r.tool_id = t.id
        WHERE r.user_id = $1
-       ORDER BY r.created_at DESC`,
+       ORDER BY r.created_at DESC
+       LIMIT 100`,
       [userId],
     );
     return result.rows;

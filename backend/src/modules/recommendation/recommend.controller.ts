@@ -74,7 +74,8 @@ export class RecommendController {
       `SELECT id, name, slug, description, task_pattern, complexity, estimated_time
        FROM workflow_templates
        WHERE is_active = true
-       ORDER BY use_count DESC, created_at ASC`,
+       ORDER BY use_count DESC, created_at ASC
+       LIMIT 100`,
     );
 
     let matchedWorkflow: typeof workflowResult.rows[0] | null = null;

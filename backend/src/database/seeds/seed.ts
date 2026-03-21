@@ -47,6 +47,14 @@ async function runMigrationIfNeeded(client: any): Promise<void> {
     await client.query(sql);
     console.log('Migration 002 applied.');
   }
+
+  // Migration 003: Performance indexes (IF NOT EXISTS — always safe to run)
+  const migration003 = path.join(__dirname, '../migrations/003_performance_indexes.sql');
+  if (fs.existsSync(migration003)) {
+    const sql = fs.readFileSync(migration003, 'utf8');
+    await client.query(sql);
+    console.log('Migration 003 applied.');
+  }
 }
 
 async function seedCategories(client: any): Promise<void> {

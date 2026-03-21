@@ -139,6 +139,9 @@ export class ToolsService {
       case 'name':
         orderByClause = 'ORDER BY t.name ASC, t.id ASC';
         break;
+      case '-name':
+        orderByClause = 'ORDER BY t.name DESC, t.id ASC';
+        break;
       default:
         orderByClause = 'ORDER BY t.ranking_score DESC, t.id ASC';
     }
@@ -235,7 +238,12 @@ export class ToolsService {
     sort: 'newest' | 'highest' | 'lowest' = 'newest',
     limit = 20,
     offset = 0,
-  ): Promise<PaginatedResult<ToolReview>> {
+  ): Promise<{
+    reviews: ToolReview[];
+    total: number;
+    avg_rating: number;
+    rating_distribution: Record<string, number>;
+  }> {
     const toolResult = await this.db.query<{ id: string }>(
       'SELECT id FROM ai_tools WHERE slug = $1 AND is_active = true',
       [toolSlug],
@@ -259,15 +267,16 @@ export class ToolsService {
         orderBy = 'r.created_at DESC';
     }
 
-    const [countResult, dataResult] = await Promise.all([
+    const [countResult, dataResult, distResult] = await Promise.all([
       this.db.query<{ total: string }>(
         'SELECT COUNT(*) AS total FROM reviews r WHERE r.tool_id = $1',
         [toolId],
       ),
-      this.db.query<ToolReview>(
+      this.db.query<ToolReview & { display_name: string }>(
         `SELECT
           r.id, r.tool_id, r.user_id, r.rating, r.title, r.body, r.created_at,
-          u.display_name AS user_display_name
+          r.helpful_count,
+          u.display_name
          FROM reviews r
          JOIN users u ON r.user_id = u.id
          WHERE r.tool_id = $1
@@ -275,13 +284,26 @@ export class ToolsService {
          LIMIT $2 OFFSET $3`,
         [toolId, limit, offset],
       ),
+      this.db.query<{ rating: string; count: string }>(
+        `SELECT rating::text, COUNT(*)::text AS count FROM reviews WHERE tool_id = $1 GROUP BY rating`,
+        [toolId],
+      ),
     ]);
 
+    const total = parseInt(countResult.rows[0]?.total || '0', 10);
+    const rating_distribution: Record<string, number> = {};
+    let ratingSum = 0;
+    for (const row of distResult.rows) {
+      rating_distribution[row.rating] = parseInt(row.count, 10);
+      ratingSum += parseInt(row.rating, 10) * parseInt(row.count, 10);
+    }
+    const avg_rating = total > 0 ? parseFloat((ratingSum / total).toFixed(2)) : 0;
+
     return {
-      data: dataResult.rows,
-      total: parseInt(countResult.rows[0]?.total || '0', 10),
-      cursor: null,
-      limit,
+      reviews: dataResult.rows,
+      total,
+      avg_rating,
+      rating_distribution,
     };
   }
 
@@ -347,7 +369,7 @@ export class ToolsService {
     return { helpful_count: result.rows[0].helpful_count };
   }
 
-  async findAlternatives(slug: string): Promise<AiTool[]> {
+  async findAlternatives(slug: string): Promise<{ tools: AiTool[] }> {
     const toolResult = await this.db.query<{ id: string; category_id: string }>(
       'SELECT id, category_id FROM ai_tools WHERE slug = $1 AND is_active = true',
       [slug],
@@ -360,7 +382,7 @@ export class ToolsService {
     const { id: toolId, category_id: categoryId } = toolResult.rows[0];
 
     if (!categoryId) {
-      return [];
+      return { tools: [] };
     }
 
     const result = await this.db.query<AiTool>(
@@ -379,6 +401,6 @@ export class ToolsService {
       [categoryId, toolId],
     );
 
-    return result.rows;
+    return { tools: result.rows };
   }
 }

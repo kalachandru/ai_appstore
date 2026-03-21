@@ -88,7 +88,7 @@ export default async function ToolProfilePage({ params }: Props) {
             {tool.category_name && (
               <>
                 <Link
-                  href={`/categories/${tool.category_id}`}
+                  href={`/categories/${tool.category_slug || tool.category_id}`}
                   className="hover:text-gray-700 transition-colors"
                 >
                   {tool.category_name}
@@ -166,7 +166,7 @@ export default async function ToolProfilePage({ params }: Props) {
 
                     {tool.category_name && (
                       <Link
-                        href={`/categories/${tool.category_id}`}
+                        href={`/categories/${tool.category_slug || tool.category_id}`}
                         className="text-sm text-primary-700 hover:underline"
                       >
                         {tool.category_name}
@@ -225,21 +225,23 @@ export default async function ToolProfilePage({ params }: Props) {
                     </div>
                   </div>
                 )}
-                <div className="flex items-center gap-3">
-                  <Globe className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                  <div>
-                    <p className="text-xs text-gray-500">Website</p>
-                    <a
-                      href={tool.website_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm font-medium text-primary-700 hover:underline flex items-center gap-1"
-                    >
-                      {new URL(tool.website_url).hostname}
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
+                {tool.website_url && (
+                  <div className="flex items-center gap-3">
+                    <Globe className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                    <div>
+                      <p className="text-xs text-gray-500">Website</p>
+                      <a
+                        href={tool.website_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm font-medium text-primary-700 hover:underline flex items-center gap-1"
+                      >
+                        {(() => { try { return new URL(tool.website_url).hostname; } catch { return tool.website_url; } })()}
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
                   </div>
-                </div>
+                )}
                 {tool.api_available !== undefined && (
                   <div className="flex items-center gap-3">
                     <Cpu className="w-4 h-4 text-gray-400 flex-shrink-0" />

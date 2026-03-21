@@ -26,9 +26,12 @@ export default function ClaudeTakePanel({ tools }: Props) {
     setError('');
     setCollapsed(false);
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30_000);
+
     try {
       const toolIds = tools.map((t) => t.id);
-      const stream = await streamClaudeTake(toolIds);
+      const stream = await streamClaudeTake(toolIds, controller.signal);
       const reader = stream.getReader();
       const decoder = new TextDecoder();
 
@@ -56,8 +59,13 @@ export default function ClaudeTakePanel({ tools }: Props) {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to get analysis');
+      if (err instanceof Error && err.name === 'AbortError') {
+        setError('Analysis timed out. Please try again.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Failed to get analysis');
+      }
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
       setDone(true);
     }

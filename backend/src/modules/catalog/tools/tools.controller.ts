@@ -39,7 +39,7 @@ export class ToolsController {
     @Query('sort') sort?: 'newest' | 'highest' | 'lowest',
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
-  ): Promise<PaginatedResult<ToolReview>> {
+  ) {
     return this.toolsService.findReviews(
       slug,
       sort || 'newest',
@@ -70,7 +70,7 @@ export class ToolsController {
 
   @Public()
   @Get(':slug/alternatives')
-  getAlternatives(@Param('slug') slug: string): Promise<AiTool[]> {
+  getAlternatives(@Param('slug') slug: string) {
     return this.toolsService.findAlternatives(slug);
   }
 }

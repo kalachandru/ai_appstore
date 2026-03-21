@@ -107,7 +107,8 @@ export default function DashboardPage() {
       const res = await getActivity();
       setActivityEvents(res.events || []);
     } catch {
-      // ignore
+      // Activity is optional; show empty state rather than an error
+      setActivityEvents([]);
     } finally {
       setActivityLoading(false);
     }
@@ -126,7 +127,7 @@ export default function DashboardPage() {
       const data = await getUserReviews();
       setReviews(data);
     } catch {
-      // ignore
+      setError('Failed to load reviews.');
     } finally {
       setReviewsLoading(false);
     }
