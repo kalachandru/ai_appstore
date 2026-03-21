@@ -200,6 +200,8 @@ export class ToolsService {
         t.id, t.slug, t.name, t.tagline, t.description,
         t.website_url, t.logo_url, t.screenshot_urls,
         t.pricing_model, t.pricing_details, t.platforms,
+        t.features, t.integrations, t.tags,
+        t.api_available, t.company_name, t.founded_year,
         t.category_id, t.ranking_score, t.avg_rating, t.total_reviews,
         t.is_verified, t.is_active, t.created_at, t.updated_at,
         c.name AS category_name, c.slug AS category_slug

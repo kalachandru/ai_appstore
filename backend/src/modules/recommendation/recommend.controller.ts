@@ -96,7 +96,7 @@ export class RecommendController {
 
     // 2. Keyword scoring — match query words against workflow name + description
     if (!matchedWorkflow) {
-      const queryWords = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+      const queryWords = query.toLowerCase().split(/\s+/).filter((w) => w.length >= 2);
       let bestScore = 0;
       let bestMatch: typeof workflowResult.rows[0] | null = null;
 
@@ -122,7 +122,7 @@ export class RecommendController {
 
     // 3. Task keywords matching — use the task_keywords table for semantic matching
     if (!matchedWorkflow) {
-      const queryWords = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+      const queryWords = query.toLowerCase().split(/\s+/).filter((w) => w.length >= 2);
       if (queryWords.length > 0) {
         const kwResult = await this.db.query<{
           keyword: string;
@@ -174,7 +174,18 @@ export class RecommendController {
         [query, `%${query}%`],
       );
 
-      const toolList = topTools.rows.map((t, i) => ({
+      // If query-specific search returned nothing, fall back to top-ranked tools overall
+      let toolsSource = topTools.rows;
+      if (toolsSource.length < 3) {
+        const fallback = await this.db.query<typeof topTools.rows[0]>(
+          `SELECT t.id, t.slug, t.name, t.tagline, t.logo_url, t.pricing_model, t.avg_rating, t.ranking_score
+           FROM ai_tools t WHERE t.is_active = true
+           ORDER BY t.ranking_score DESC LIMIT 9`,
+        );
+        toolsSource = [...topTools.rows, ...fallback.rows].slice(0, 9);
+      }
+
+      const toolList = toolsSource.map((t, i) => ({
         id: t.id, slug: t.slug, name: t.name, tagline: t.tagline, logo_url: t.logo_url,
         pricing_model: t.pricing_model,
         avg_rating: parseFloat(t.avg_rating),
@@ -187,7 +198,7 @@ export class RecommendController {
         { id: 'dyn-1', step_number: 1, title: 'Research & Plan', description: `Explore tools for your ${query} project`, is_optional: false, recommended_tools: toolList.slice(0, 3) },
         { id: 'dyn-2', step_number: 2, title: 'Build & Create', description: `Use AI to accelerate your ${query} workflow`, is_optional: false, recommended_tools: toolList.slice(3, 6) },
         { id: 'dyn-3', step_number: 3, title: 'Refine & Launch', description: 'Polish, review, and publish your work', is_optional: false, recommended_tools: toolList.slice(6, 9) },
-      ].filter((s) => s.recommended_tools.length > 0);
+      ];
 
       const dynamicResult = {
         workflow: {

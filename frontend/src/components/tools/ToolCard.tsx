@@ -31,6 +31,9 @@ export default function ToolCard({ tool, isBookmarked = false, onBookmarkToggle 
   const [bookmarkLoading, setBookmarkLoading] = useState(false);
 
   const pricing = pricingConfig[tool.pricing_model] || { label: tool.pricing_model, variant: 'default' as const };
+  // pg returns NUMERIC columns as strings — parse to number to avoid .toFixed() crashes
+  const avgRating = parseFloat(String(tool.avg_rating || 0));
+  const totalReviews = parseInt(String(tool.total_reviews || 0), 10);
 
   const handleBookmark = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -68,7 +71,7 @@ export default function ToolCard({ tool, isBookmarked = false, onBookmarkToggle 
   const topFeatures = (tool.features || []).slice(0, 3);
   const initials = tool.name.charAt(0).toUpperCase();
 
-  const isTrending = (tool.total_reviews ?? 0) >= 5 && (tool.avg_rating ?? 0) >= 4.0;
+  const isTrending = totalReviews >= 5 && avgRating >= 4.0;
 
   return (
     <Link href={`/tools/${tool.slug}`} className="block group">
@@ -137,7 +140,7 @@ export default function ToolCard({ tool, isBookmarked = false, onBookmarkToggle 
         </div>
 
         {/* Rating */}
-        {tool.avg_rating > 0 && (
+        {avgRating > 0 && (
           <div className="flex items-center gap-1.5 mb-3">
             <div className="flex items-center gap-0.5">
               {[1, 2, 3, 4, 5].map((star) => (
@@ -145,16 +148,16 @@ export default function ToolCard({ tool, isBookmarked = false, onBookmarkToggle 
                   key={star}
                   className={clsx(
                     'w-3.5 h-3.5',
-                    star <= Math.round(tool.avg_rating)
+                    star <= Math.round(avgRating)
                       ? 'text-amber-400 fill-amber-400'
                       : 'text-gray-200 fill-gray-200'
                   )}
                 />
               ))}
             </div>
-            <span className="text-xs font-medium text-gray-700">{tool.avg_rating.toFixed(1)}</span>
-            {tool.total_reviews > 0 && (
-              <span className="text-xs text-gray-400">({tool.total_reviews})</span>
+            <span className="text-xs font-medium text-gray-700">{avgRating.toFixed(1)}</span>
+            {totalReviews > 0 && (
+              <span className="text-xs text-gray-400">({totalReviews})</span>
             )}
           </div>
         )}
